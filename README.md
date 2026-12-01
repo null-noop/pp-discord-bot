@@ -26,7 +26,7 @@ An administrator can run `/notifications channel:#roles` to create the **Plane S
 
 Members with the **Chief Pilot** role can add aircraft with `/aircraft add type:Sparrow registration:N123`. The type is selected from the wiki fleet list, excluding barn finds, and updates when fleet data is refreshed. Administrators can assign one pilot with `/aircraft assign registration:N123 pilot:@member` and remove that pilot with `/aircraft unassign registration:N123`. Unassign a pilot before assigning someone else. Registrations are unique per server and case-insensitive.
 
-Anyone in the server can use `/aircraft list` (and `page` for more results) to see the registered aircraft and pilots. Use `/aircraft request registration:N123` to ask for an unassigned plane. The bot posts the request in `CLAIM_REQUEST_CHANNEL_ID` and mentions the server's **Chief Pilot** role; an administrator must assign the pilot manually. Requests do not reserve planes.
+Anyone in the server can use `/aircraft list` to see all registered aircraft and pilots without notifying them. Large lists are sent in consecutive messages to fit Discord's message limit. Use `/aircraft request registration:N123` to ask for an unassigned plane. The bot posts the request in `CLAIM_REQUEST_CHANNEL_ID` and mentions the server's **Chief Pilot** role; an administrator must assign the pilot manually. Requests do not reserve planes.
 
 The claim channel must be in the same server, and the bot needs View Channel and Send Messages there. The Chief Pilot role must be mentionable, or the bot must have **Mention @everyone, @here, and All Roles** in that channel. Exactly one role named Chief Pilot must exist.
 

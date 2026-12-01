@@ -40,6 +40,7 @@ function interaction(action, options = {}, admin = false) {
     },
     user: { id: '123' },
     async reply(message) { this.response = message; this.replied = true; },
+    async followUp(message) { (this.followUps ??= []).push(message); },
     async deferReply() { this.deferred = true; },
     async editReply(message) { this.response = message; },
   };
@@ -89,20 +90,46 @@ test('invalid persisted data fails explicitly instead of being overwritten', () 
   assert.equal(readFileSync(path, 'utf8'), '{}');
 });
 
-test('administrator checks are enforced and listing stays within Discord limits', async () => {
+test('administrator checks are enforced', async () => {
   const { store } = makeStore();
   const denied = interaction('assign', { registration: 'N123' });
   await handleAircraftCommand(denied, store);
   assert.match(denied.response.content, /Administrator/);
   assert.equal(store.list('guild-1').length, 0);
 
-  for (let i = 0; i < 9; i++) store.add('guild-1', '*'.repeat(40), '*'.repeat(22) + i);
+});
+
+test('listing shows the complete fleet without sending mentions', async () => {
+  const { store } = makeStore();
+  for (let i = 0; i < 35; i++) {
+    const registration = `REG${String(i).padStart(3, '0')}`;
+    store.add('guild-1', '@everyone ' + '*'.repeat(30), registration);
+    store.assign('guild-1', registration, '123456789012345678');
+  }
   const list = interaction('list');
   await handleAircraftCommand(list, store);
-  assert.match(list.response.content, /Page 1\/2/);
-  assert.ok(list.response.content.length <= 2000);
+  const messages = [list.response, ...list.followUps];
+  assert.ok(messages.length > 1);
+  for (const message of messages) {
+    assert.ok(message.content.length <= 2000);
+    assert.deepEqual(message.allowedMentions, { parse: [] });
+  }
+  const text = messages.map(message => message.content).join('\n');
+  assert.doesNotMatch(text, /Page \d/);
+  assert.match(text, /<@123456789012345678>/);
+  for (let i = 0; i < 35; i++) {
+    assert.equal(text.split(`**REG${String(i).padStart(3, '0')}**`).length - 1, 1);
+  }
+  const command = aircraftCommand.toJSON().options.find(option => option.name === 'list');
+  assert.equal(command.options.length, 0);
+});
+
+test('empty aircraft list displays an explanatory message', async () => {
+  const { store } = makeStore();
+  const list = interaction('list');
+  await handleAircraftCommand(list, store);
+  assert.match(list.response.content, /No aircraft have been added/);
   assert.deepEqual(list.response.allowedMentions, { parse: [] });
-  assert.equal(aircraftCommand.toJSON().options.length, 5);
 });
 
 test('administrators can assign and unassign a server member, but not a bot', async () => {

@@ -123,8 +123,7 @@ export const aircraftCommand = new SlashCommandBuilder()
   .addSubcommand(command => command.setName('unassign').setDescription('Remove a pilot (administrators only)')
     .addStringOption(option => option.setName('registration').setDescription('Plane registration')
       .setMaxLength(24).setRequired(true)))
-  .addSubcommand(command => command.setName('list').setDescription('List planes and their pilots')
-    .addIntegerOption(option => option.setName('page').setDescription('Page number').setMinValue(1)))
+  .addSubcommand(command => command.setName('list').setDescription('List planes and their pilots'))
   .addSubcommand(command => command.setName('request').setDescription('Request an unassigned plane')
     .addStringOption(option => option.setName('registration').setDescription('Plane registration')
       .setMaxLength(24).setRequired(true)));
@@ -177,16 +176,27 @@ export async function handleAircraftCommand(interaction, store, claimChannelId, 
       await interaction.reply({ content: `Removed the pilot from **${escapeMarkdown(plane.registration)}**.`, allowedMentions: { parse: [] } });
     } else if (action === 'list') {
       const planes = store.list(guildId);
-      const page = interaction.options.getInteger('page') ?? 1;
-      const pages = Math.max(1, Math.ceil(planes.length / 8));
-      if (page > pages) throw new TrackingError(`There are ${pages} page(s) of aircraft.`);
-      const lines = planes.slice((page - 1) * 8, page * 8).map(plane =>
+      const lines = planes.map(plane =>
         `**${escapeMarkdown(plane.registration)}** — ${escapeMarkdown(plane.type)} — ${plane.pilotId ? `<@${plane.pilotId}>` : 'Unassigned'}`
       );
-      await interaction.reply({
-        content: `**Aircraft** (Page ${page}/${pages})\n${lines.join('\n') || 'No aircraft have been added.'}`,
-        allowedMentions: { parse: [] },
-      });
+      if (lines.length === 0) lines.push('No aircraft have been added.');
+      const messages = [];
+      let content = '**Aircraft**';
+      for (const line of lines) {
+        if (line.length > 2000) throw new TrackingError('An aircraft record is too long to display.');
+        if (content.length + 1 + line.length > 2000) {
+          messages.push(content);
+          content = line;
+        } else {
+          content += `\n${line}`;
+        }
+      }
+      messages.push(content);
+      for (const [index, message] of messages.entries()) {
+        const reply = { content: message, allowedMentions: { parse: [] } };
+        if (index === 0) await interaction.reply(reply);
+        else await interaction.followUp(reply);
+      }
     } else if (action === 'request') {
       const plane = store.get(guildId, registration);
       if (!plane) throw new TrackingError('That registration was not found.');
