@@ -19,7 +19,7 @@ View its logs with `docker compose logs -f`; stop it with `docker compose down`.
 
 An administrator can run `/licences channel:#roles` to post a reaction panel. Users can react to add the matching licence role and remove their reaction to remove it.
 
-An administrator can run `/notifications channel:#roles` to create the **Plane Shop Refresh** and **Global Event Reset** opt-in roles and post their reaction panel. The bot mentions the matching role in the daily shop refresh, Sunday event preview reminder, and Monday reset notification.
+An administrator can run `/notifications channel:#roles` to create the **Plane Shop Refresh** and **Global Event Reset** opt-in roles and post their reaction panel. The bot mentions the matching role in the daily shop refresh, Wednesday event preview reminder, and Thursday reset notification.
 
 The Compose service restarts automatically unless stopped. The bot sends at the next 00:00 UTC after startup and does not send catch-up messages if it was offline at midnight. To run it directly with Node.js instead, install dependencies with `npm install` and use `npm start`.
 

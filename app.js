@@ -75,7 +75,7 @@ const licenceDescriptions = {
 };
 const notificationRoleOptions = [
   { roleName: 'Plane Shop Refresh', emoji: '🔔', description: 'Daily plane shop refresh' },
-  { roleName: 'Global Event Reset', emoji: '🌍', description: 'Sunday event preview and Monday reset' },
+  { roleName: 'Global Event Reset', emoji: '🌍', description: 'Wednesday event preview and Thursday reset' },
 ];
 const notificationPanelHeader = '🔔 **NJ Transit Notification Roles**';
 let planeData = JSON.parse(readFileSync(FLEET_DATA_PATH, 'utf8'));
@@ -228,18 +228,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const refreshHours = Math.floor(msUntilRefresh / 3600000);
       const refreshMinutes = Math.floor((msUntilRefresh % 3600000) / 60000);
 
-      // Global event reset (Monday 00:00 UTC)
-      const nextMonday = new Date(now);
-      const daysUntilMonday = (1 - now.getUTCDay() + 7) % 7 || 7;
-      nextMonday.setUTCDate(nextMonday.getUTCDate() + daysUntilMonday);
-      nextMonday.setUTCHours(0, 0, 0, 0);
-      const msUntilReset = nextMonday.getTime() - now.getTime();
+      // Global event reset (Thursday 00:00 UTC)
+      const nextThursday = new Date(now);
+      const daysUntilThursday = (4 - now.getUTCDay() + 7) % 7 || 7;
+      nextThursday.setUTCDate(nextThursday.getUTCDate() + daysUntilThursday);
+      nextThursday.setUTCHours(0, 0, 0, 0);
+      const msUntilReset = nextThursday.getTime() - now.getTime();
       const resetDays = Math.floor(msUntilReset / 86400000);
       const resetHours = Math.floor((msUntilReset % 86400000) / 3600000);
 
       await interaction.reply(
         `**Plane Shop Refresh:** ${refreshHours}h ${refreshMinutes}m (00:00 UTC today)\n` +
-        `**Global Event Reset:** ${resetDays}d ${resetHours}h (Monday 00:00 UTC)`
+        `**Global Event Reset:** ${resetDays}d ${resetHours}h (Thursday 00:00 UTC)`
       );
     } catch (error) {
       console.error('Failed to reply to /when command:', error);
@@ -710,12 +710,12 @@ function scheduleDailyMessage() {
 
 function scheduleWeeklyResetMessage() {
   const now = new Date();
-  const nextMonday = new Date(now);
-  const daysUntilMonday = (1 - now.getUTCDay() + 7) % 7 || 7;
-  nextMonday.setUTCDate(nextMonday.getUTCDate() + daysUntilMonday);
-  nextMonday.setUTCHours(0, 0, 0, 0);
+  const nextThursday = new Date(now);
+  const daysUntilThursday = (4 - now.getUTCDay() + 7) % 7 || 7;
+  nextThursday.setUTCDate(nextThursday.getUTCDate() + daysUntilThursday);
+  nextThursday.setUTCHours(0, 0, 0, 0);
 
-  const delay = nextMonday.getTime() - now.getTime();
+  const delay = nextThursday.getTime() - now.getTime();
   setTimeout(async () => {
     try {
       const channel = client.channels.cache.get(channelId);
@@ -735,12 +735,12 @@ function scheduleWeeklyResetMessage() {
 
 function scheduleGlobalEventPreviewMessage() {
   const now = new Date();
-  const nextSunday = new Date(now);
-  const daysUntilSunday = (7 - now.getUTCDay()) % 7 || 7;
-  nextSunday.setUTCDate(nextSunday.getUTCDate() + daysUntilSunday);
-  nextSunday.setUTCHours(0, 0, 0, 0);
+  const nextWednesday = new Date(now);
+  const daysUntilWednesday = (3 - now.getUTCDay() + 7) % 7 || 7;
+  nextWednesday.setUTCDate(nextWednesday.getUTCDate() + daysUntilWednesday);
+  nextWednesday.setUTCHours(0, 0, 0, 0);
 
-  const delay = nextSunday.getTime() - now.getTime();
+  const delay = nextWednesday.getTime() - now.getTime();
   setTimeout(async () => {
     try {
       const channel = client.channels.cache.get(channelId);
