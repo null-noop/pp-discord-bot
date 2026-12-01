@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { ChannelType, Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import 'dotenv/config';
 import { FLEET_DATA_PATH, refreshFleet } from './scripts/scrape-fleet.js';
-import { aircraftCommand, createAircraftStore, handleAircraftCommand } from './fleet-tracking.js';
+import { aircraftCommand, aircraftTypeChoices, createAircraftStore, findFleetPlane, handleAircraftCommand } from './fleet-tracking.js';
 
 const channelId = process.env.DISCORD_CHANNEL_ID;
 const token = process.env.DISCORD_TOKEN;
@@ -83,10 +83,7 @@ const notificationPanelHeader = '🔔 **NJ Transit Notification Roles**';
 let planeData = JSON.parse(readFileSync(FLEET_DATA_PATH, 'utf8'));
 
 function findPlane(name) {
-  const normalized = name.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-  return planeData.planes.find(plane =>
-    plane.name.toLowerCase().replace(/[^a-z0-9]/g, '') === normalized
-  );
+  return findFleetPlane(planeData.planes, name);
 }
 
 if (!token) {
@@ -199,6 +196,12 @@ client.once(Events.ClientReady, async (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
     if (interaction.isAutocomplete()) {
+    if (interaction.commandName === 'aircraft' &&
+        interaction.options.getSubcommand() === 'add' &&
+        interaction.options.getFocused(true).name === 'type') {
+      await interaction.respond(aircraftTypeChoices(planeData.planes, interaction.options.getFocused()));
+      return;
+    }
     if (!['plane'].includes(interaction.commandName)) return;
     const focused = interaction.options.getFocused().trim().toLowerCase();
     const choices = planeData.planes
@@ -215,7 +218,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 
   if (interaction.commandName === 'aircraft') {
-    await handleAircraftCommand(interaction, aircraftStore, process.env.CLAIM_REQUEST_CHANNEL_ID);
+    await handleAircraftCommand(interaction, aircraftStore, process.env.CLAIM_REQUEST_CHANNEL_ID, planeData.planes);
   } else if (interaction.commandName === 'ping') {
     try {
       await interaction.reply('Pong!');

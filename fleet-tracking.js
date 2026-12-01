@@ -7,6 +7,25 @@ const dataPath = resolve('state/aircraft.json');
 
 export class TrackingError extends Error {}
 
+export function availableAircraftTypes(planes) {
+  return planes.filter(plane => !/barn find/i.test(plane.price));
+}
+
+export function findFleetPlane(planes, name) {
+  const normalize = value => value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const normalized = normalize(name);
+  return planes.find(plane => normalize(plane.name) === normalized);
+}
+
+export function aircraftTypeChoices(planes, query) {
+  const focused = query.trim().toLowerCase();
+  return availableAircraftTypes(planes)
+    .filter(plane => plane.name.toLowerCase().includes(focused))
+    .sort((left, right) => left.name.localeCompare(right.name))
+    .slice(0, 25)
+    .map(plane => ({ name: plane.name, value: plane.name }));
+}
+
 export function createAircraftStore(path = dataPath) {
   function read() {
     let text;
@@ -94,7 +113,7 @@ export const aircraftCommand = new SlashCommandBuilder()
   .setDMPermission(false)
   .addSubcommand(command => command.setName('add').setDescription('Add a plane (Chief Pilot only)')
     .addStringOption(option => option.setName('type').setDescription('Plane type')
-      .setMaxLength(40).setRequired(true))
+      .setMaxLength(40).setRequired(true).setAutocomplete(true))
     .addStringOption(option => option.setName('registration').setDescription('Plane registration')
       .setMaxLength(24).setRequired(true)))
   .addSubcommand(command => command.setName('assign').setDescription('Assign a pilot (administrators only)')
@@ -110,7 +129,7 @@ export const aircraftCommand = new SlashCommandBuilder()
     .addStringOption(option => option.setName('registration').setDescription('Plane registration')
       .setMaxLength(24).setRequired(true)));
 
-export async function handleAircraftCommand(interaction, store, claimChannelId) {
+export async function handleAircraftCommand(interaction, store, claimChannelId, planes) {
   if (!interaction.inGuild()) {
     await interaction.reply({ content: 'This command can only be used in a server.', ephemeral: true });
     return;
@@ -140,7 +159,9 @@ export async function handleAircraftCommand(interaction, store, claimChannelId) 
     const guildId = interaction.guildId;
     const registration = action === 'list' ? null : interaction.options.getString('registration', true);
     if (action === 'add') {
-      const plane = store.add(guildId, interaction.options.getString('type', true), registration);
+      const type = findFleetPlane(availableAircraftTypes(planes), interaction.options.getString('type', true));
+      if (!type) throw new TrackingError('Choose a non-barn-find plane type from the wiki fleet list.');
+      const plane = store.add(guildId, type.name, registration);
       const message = { content: `Added **${escapeMarkdown(plane.type)}** (${escapeMarkdown(plane.registration)}).`, allowedMentions: { parse: [] } };
       if (interaction.deferred) await interaction.editReply(message);
       else await interaction.reply(message);

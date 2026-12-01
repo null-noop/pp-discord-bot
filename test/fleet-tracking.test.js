@@ -1,10 +1,18 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Collection, PermissionFlagsBits } from 'discord.js';
-import { aircraftCommand, createAircraftStore, handleAircraftCommand } from '../fleet-tracking.js';
+import {
+  aircraftCommand, aircraftTypeChoices, createAircraftStore,
+  handleAircraftCommand as handleCommand,
+} from '../fleet-tracking.js';
+
+const fleetPlanes = JSON.parse(readFileSync(new URL('../data/fleet.json', import.meta.url), 'utf8')).planes;
+const handleAircraftCommand = (interaction, store, channelId) =>
+  handleCommand(interaction, store, channelId, fleetPlanes);
 
 const directories = [];
 afterEach(() => {
@@ -52,6 +60,25 @@ test('registrations are case-insensitively unique per guild and changes persist'
   assert.equal(JSON.parse(readFileSync(path, 'utf8'))[0].pilotId, 'pilot-2');
   assert.throws(() => store.add('guild-1', ' ', 'N124'), /must not be empty/);
   assert.throws(() => store.add('guild-1', 'Plane\nOther', 'N124'), /line breaks/);
+});
+
+test('aircraft and assignments survive a process restart', () => {
+  const { path } = makeStore();
+  const moduleUrl = new URL('../fleet-tracking.js', import.meta.url).href;
+  const run = script => {
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script, path], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  run(`import { createAircraftStore } from ${JSON.stringify(moduleUrl)};
+    const store = createAircraftStore(process.argv[1]);
+    store.add('guild-1', 'Sparrow', 'N123');
+    store.assign('guild-1', 'N123', 'pilot-1');`);
+  const output = run(`import { createAircraftStore } from ${JSON.stringify(moduleUrl)};
+    console.log(JSON.stringify(createAircraftStore(process.argv[1]).list('guild-1')));`);
+  assert.deepEqual(JSON.parse(output), [{
+    guildId: 'guild-1', type: 'Sparrow', registration: 'N123', pilotId: 'pilot-1',
+  }]);
 });
 
 test('invalid persisted data fails explicitly instead of being overwritten', () => {
@@ -122,6 +149,47 @@ test('only members with the Chief Pilot role can add planes', async () => {
   await handleAircraftCommand(uncached, store);
   assert.match(uncached.response.content, /Added/);
   assert.equal(store.list('guild-1').length, 2);
+});
+
+test('plane type suggestions use the wiki fleet and exclude barn finds', () => {
+  const choices = aircraftTypeChoices(fleetPlanes, '');
+  assert.equal(choices.length, 25);
+  assert.ok(aircraftTypeChoices(fleetPlanes, 'spar').some(choice => choice.value === 'Sparrow'));
+  assert.deepEqual(aircraftTypeChoices(fleetPlanes, 'barnstormer'), []);
+  for (const plane of fleetPlanes) {
+    const matches = aircraftTypeChoices(fleetPlanes, plane.name);
+    assert.equal(matches.some(choice => choice.value === plane.name), !/barn find/i.test(plane.price));
+  }
+  const add = aircraftCommand.toJSON().options.find(option => option.name === 'add');
+  assert.equal(add.options.find(option => option.name === 'type').autocomplete, true);
+  const incompleteBarnFind = [{ name: 'Barnstormer', price: 'Barn Find', restorationCost: null }];
+  assert.deepEqual(aircraftTypeChoices(incompleteBarnFind, ''), []);
+  assert.deepEqual(aircraftTypeChoices([{ name: 'New plane', price: '$100' }], 'new'), [
+    { name: 'New plane', value: 'New plane' },
+  ]);
+});
+
+test('adding a plane validates the current fleet and stores the canonical type', async () => {
+  const { store } = makeStore();
+  const chief = { roles: { cache: new Collection([['role-1', { name: 'Chief Pilot' }]]) } };
+  const valid = interaction('add', { type: '  sparrow  ', registration: 'N123' });
+  valid.member = chief;
+  await handleAircraftCommand(valid, store);
+  assert.equal(store.get('guild-1', 'N123').type, 'Sparrow');
+
+  for (const type of ['Barnstormer', 'Made-up plane']) {
+    const invalid = interaction('add', { type, registration: 'N124' });
+    invalid.member = chief;
+    await handleAircraftCommand(invalid, store);
+    assert.match(invalid.response.content, /non-barn-find plane type/);
+    assert.equal(store.get('guild-1', 'N124'), undefined);
+  }
+
+  const refreshed = interaction('add', { type: 'New plane', registration: 'N124' });
+  refreshed.member = chief;
+  await handleCommand(refreshed, store, null, [{ name: 'New plane', price: '$100' }]);
+  assert.equal(store.get('guild-1', 'N124').type, 'New plane');
+  assert.equal(store.get('guild-1', 'N123').type, 'Sparrow');
 });
 
 test('requests notify only Chief Pilot and never assign the plane', async () => {
