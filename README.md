@@ -9,6 +9,7 @@ This bot posts `Plane shop has refreshed!` to a configured Discord channel every
 3. Copy `.sample` to `.env` and set:
    - `DISCORD_TOKEN` to the bot token.
    - `DISCORD_CHANNEL_ID` to the channel where the message should be posted. Enable Developer Mode in Discord, then right-click the channel and choose **Copy Channel ID**.
+   - `CLAIM_REQUEST_CHANNEL_ID` to the separate server channel where plane claim requests should be sent.
 4. Start the bot with Docker Compose:
 
    ```sh
@@ -20,6 +21,16 @@ View its logs with `docker compose logs -f`; stop it with `docker compose down`.
 An administrator can run `/licences channel:#roles` to post a reaction panel. Users can react to add the matching licence role and remove their reaction to remove it.
 
 An administrator can run `/notifications channel:#roles` to create the **Plane Shop Refresh** and **Global Event Reset** opt-in roles and post their reaction panel. The bot mentions the matching role in the daily shop refresh, Wednesday event preview reminder, and Thursday reset notification.
+
+## Aircraft assignments
+
+Members with the **Chief Pilot** role can add aircraft with `/aircraft add type:Sparrow registration:N123`. Administrators can assign one pilot with `/aircraft assign registration:N123 pilot:@member` and remove that pilot with `/aircraft unassign registration:N123`. Unassign a pilot before assigning someone else. Registrations are unique per server and case-insensitive.
+
+Anyone in the server can use `/aircraft list` (and `page` for more results) to see the registered aircraft and pilots. Use `/aircraft request registration:N123` to ask for an unassigned plane. The bot posts the request in `CLAIM_REQUEST_CHANNEL_ID` and mentions the server's **Chief Pilot** role; an administrator must assign the pilot manually. Requests do not reserve planes.
+
+The claim channel must be in the same server, and the bot needs View Channel and Send Messages there. The Chief Pilot role must be mentionable, or the bot must have **Mention @everyone, @here, and All Roles** in that channel. Exactly one role named Chief Pilot must exist.
+
+Assignments are stored in `state/aircraft.json`, separate from the wiki fleet data. Docker Compose keeps them in the `aircraft-state` volume across container rebuilds; back up this volume to preserve the records. Direct Node.js runs store the file in the working directory's `state` folder.
 
 The Compose service restarts automatically unless stopped. The bot sends at the next 00:00 UTC after startup and does not send catch-up messages if it was offline at midnight. To run it directly with Node.js instead, install dependencies with `npm install` and use `npm start`.
 

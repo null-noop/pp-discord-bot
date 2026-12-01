@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs';
 import { ChannelType, Client, Events, GatewayIntentBits, Partials, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import 'dotenv/config';
 import { FLEET_DATA_PATH, refreshFleet } from './scripts/scrape-fleet.js';
+import { aircraftCommand, createAircraftStore, handleAircraftCommand } from './fleet-tracking.js';
 
 const channelId = process.env.DISCORD_CHANNEL_ID;
 const token = process.env.DISCORD_TOKEN;
+const aircraftStore = createAircraftStore();
 const memberDisplayRoles = ['Chief Pilot', 'Captain', 'First Officer'];
 const memberLicenceRoles = [
   ['Private', 'PPL'],
@@ -111,6 +113,7 @@ client.on('error', error => {
 client.once(Events.ClientReady, async (readyClient) => {
   try {
     await readyClient.application.commands.set([
+      aircraftCommand.toJSON(),
       new SlashCommandBuilder()
         .setName('ping')
         .setDescription('Replies with Pong!')
@@ -185,7 +188,7 @@ client.once(Events.ClientReady, async (readyClient) => {
           .setRequired(true))
         .toJSON(),
     ]);
-    console.log('Registered /ping, /when, /table, /global, /plane, /fleet-refresh, /members, /licences, and /notifications commands');
+    console.log('Registered /aircraft, /ping, /when, /table, /global, /plane, /fleet-refresh, /members, /licences, and /notifications commands');
   } catch (error) {
     console.error('Failed to register commands:', error);
   }
@@ -211,7 +214,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
 
-  if (interaction.commandName === 'ping') {
+  if (interaction.commandName === 'aircraft') {
+    await handleAircraftCommand(interaction, aircraftStore, process.env.CLAIM_REQUEST_CHANNEL_ID);
+  } else if (interaction.commandName === 'ping') {
     try {
       await interaction.reply('Pong!');
     } catch (error) {
